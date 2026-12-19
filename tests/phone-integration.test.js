@@ -95,3 +95,16 @@ assert.deepEqual(group.defaultValue,[false,true,false]);
 callbacks.webviewclosed({response:JSON.stringify({CalendarChoices:{value:[true,true,false]},CalendarIncludeNew:{value:false}})});
 assert.equal(messages[messages.length-1].EVENT_TITLE,'New');
 console.log('Calendar settings, persistence and live filtering tests passed');
+
+var allDayEvent=evt('All day','Deanery');
+allDayEvent.properties.all_day.boolean.value=true;
+subscriptions[1].onData({instances:[allDayEvent]});
+assert.equal(messages[messages.length-1].EVENT_DAY,-1);
+callbacks.showConfiguration();
+assert.equal(openedConfig[2].items.find(function(i){return i.messageKey==='ShowAllDay';}).defaultValue,false);
+callbacks.webviewclosed({response:JSON.stringify({ShowAllDay:{value:true}})});
+assert.equal(messages[messages.length-1].EVENT_TITLE,'All day');
+assert.equal(messages[messages.length-1].EVENT_ALL_DAY,1);
+callbacks.webviewclosed({response:JSON.stringify({ShowAllDay:{value:false}})});
+assert.equal(messages[messages.length-1].EVENT_DAY,-1);
+console.log('All-day event switch tests passed');

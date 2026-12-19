@@ -128,6 +128,13 @@ module.exports = [
         "description": "Show events from enabled phone calendars. Requires calendar permission in Rockpool."
       },
       {
+        "type": "toggle",
+        "messageKey": "ShowAllDay",
+        "label": "Show all-day events",
+        "defaultValue": false,
+        "description": "Keep off to show only timed appointments."
+      },
+      {
         "type": "checkboxgroup",
         "messageKey": "CalendarChoices",
         "label": "Calendars to display",

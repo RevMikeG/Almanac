@@ -230,10 +230,15 @@ function rememberCalendarNames(instances) {
   }
 }
 
+function showAllDayEvents() {
+  var v = getClaySetting('ShowAllDay');
+  return v === true || v === 1 || v === '1' || v === 'true';
+}
+
 function sendFilteredEvent() {
   if (latestCalendarInstances !== null) {
     sendEvent(nativeCalendar.nextEvent(latestCalendarInstances, new Date(),
-      getCalendarChoices(), includeNewCalendars()));
+      getCalendarChoices(), includeNewCalendars(), showAllDayEvents()));
   }
 }
 

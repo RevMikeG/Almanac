@@ -18,7 +18,7 @@ function isIncluded(name, choices, includeNew) {
   }
   return includeNew;
 }
-function nextEvent(instances, now, choices, includeNew) {
+function nextEvent(instances, now, choices, includeNew, showAllDay) {
   choices = choices || [];
   includeNew = includeNew !== false;
   var today = dateCode(now);
@@ -35,6 +35,7 @@ function nextEvent(instances, now, choices, includeNew) {
         end <= now.getTime() / 1000 || end <= start) return;
     var startDate = new Date(start * 1000);
     var allDay = !!(p.all_day && p.all_day.boolean && p.all_day.boolean.value);
+    if (allDay && showAllDay !== true) return;
     var date = Math.max(today, dateCode(startDate));
     if (date !== today && date !== nextDay) return;
     var title = text(p.name);
