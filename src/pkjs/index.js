@@ -3,12 +3,13 @@ var WEATHER_POLL_MINUTES = 30;
 var Clay = require('@rebble/clay');
 var clayConfig = require('./config');
 var clay = new Clay(clayConfig, null, { autoHandleEvents: false });
-var messageKeys = require('message_keys');
 var nativeCalendar = require('./native-calendar');
 var weatherGeneration = 0;
 var calendarSubscription = null;
 var calendarGeneration = 0;
 var calendarStarting = false;
+var latestCalendarInstances = null;
+var displayedCalendarNames = [];
 
 var xhrRequest = function (url, type, callback) {
   var xhr = new XMLHttpRequest();
@@ -203,6 +204,39 @@ function sendEvent(ev) {
   }, 'event');
 }
 
+function readCalendarList(key) {
+  try {
+    var value = JSON.parse(localStorage.getItem(key));
+    return Array.isArray(value) ? value : [];
+  } catch (e) { return []; }
+}
+
+function getCalendarChoices() {
+  return readCalendarList('calendar-choice-by-name').filter(function(c) {
+    return c && typeof c.name === 'string' && typeof c.enabled === 'boolean';
+  });
+}
+
+function includeNewCalendars() {
+  var v = getClaySetting('CalendarIncludeNew');
+  return !(v === false || v === 0 || v === '0' || v === 'false');
+}
+
+function rememberCalendarNames(instances) {
+  var previous = readCalendarList('known-calendars');
+  var names = nativeCalendar.discoverNames(instances, previous);
+  if (JSON.stringify(names) !== JSON.stringify(previous)) {
+    localStorage.setItem('known-calendars', JSON.stringify(names));
+  }
+}
+
+function sendFilteredEvent() {
+  if (latestCalendarInstances !== null) {
+    sendEvent(nativeCalendar.nextEvent(latestCalendarInstances, new Date(),
+      getCalendarChoices(), includeNewCalendars()));
+  }
+}
+
 function getCalendar() {
   var enabled = getClaySetting('CalendarEnabled');
   if (enabled === false || enabled === 0 || enabled === '0' || enabled === 'false') {
@@ -210,10 +244,12 @@ function getCalendar() {
     if (calendarSubscription) calendarSubscription.unsubscribe();
     calendarSubscription = null;
     calendarStarting = false;
+    latestCalendarInstances = null;
     sendEvent(null);
     return;
   }
-  if (calendarSubscription || calendarStarting) return;
+  if (calendarSubscription) { sendFilteredEvent(); return; }
+  if (calendarStarting) return;
   if (typeof Pebble.subscribeToSource !== 'function') {
     console.log('Native calendar API unavailable; update Rockpool');
     return;
@@ -222,12 +258,14 @@ function getCalendar() {
   calendarStarting = true;
   try {
     var subscription = Pebble.subscribeToSource({
-      category: 'calendar', item: 'event', limit: 100,
-      properties: ['name', 'location', 'starts_at', 'ends_at', 'all_day'],
+      category: 'calendar', item: 'event', limit: 200,
+      properties: ['name', 'location', 'starts_at', 'ends_at', 'all_day', 'calendar'],
       onData: function (data) {
         if (generation !== calendarGeneration) return;
         if (!data || !Array.isArray(data.instances)) return;
-        sendEvent(nativeCalendar.nextEvent(data.instances, new Date()));
+        latestCalendarInstances = data.instances;
+        rememberCalendarNames(data.instances);
+        sendFilteredEvent();
       },
       onError: function (error) {
         if (generation !== calendarGeneration) return;
@@ -237,6 +275,7 @@ function getCalendar() {
         if (calendarSubscription) calendarSubscription.unsubscribe();
         calendarSubscription = null;
         calendarStarting = false;
+        latestCalendarInstances = null;
         if (error && error.code === 'PERMISSION_DENIED') sendEvent(null);
       }
     });
@@ -265,21 +304,61 @@ Pebble.addEventListener('appmessage', function (e) {
   refreshAll();
 });
 
+// The list is rebuilt on each settings page open. The stable mapping is the
+// calendar name, not a checkbox position: names can appear/reorder at any time.
+function safeCalendarLabel(name) {
+  return name.replace(/[<>&$]/g, function(c) {
+    return {'<':'＜','>':'＞','&':'＆','$':'＄'}[c];
+  });
+}
+
 Pebble.addEventListener('showConfiguration', function () {
+  displayedCalendarNames = nativeCalendar.discoverNames([], readCalendarList('known-calendars'));
+  clay.config = JSON.parse(JSON.stringify(clayConfig));
+  var section = clay.config[2].items;
+  var groupIndex = section.findIndex(function(item){return item.messageKey === 'CalendarChoices';});
+  if (displayedCalendarNames.length) {
+    var choices = getCalendarChoices();
+    var flags = displayedCalendarNames.map(function(name){
+      return nativeCalendar.isIncluded(name, choices, includeNewCalendars());
+    });
+    section[groupIndex].options = displayedCalendarNames.map(safeCalendarLabel);
+    section[groupIndex].defaultValue = flags;
+    // Clay gives persisted settings precedence over defaults. Remap them now.
+    clay.setSettings('CalendarChoices', flags);
+  } else {
+    section.splice(groupIndex, 1, {
+      type: 'heading', defaultValue: 'No calendars discovered yet'
+    });
+  }
   Pebble.openURL(clay.generateUrl());
 });
 
-// Clay is not auto-handling events so we can strip the JS-only settings
-// from the AppMessage: long settings can overflow the watch's 256-byte inbox
-// and the whole settings message gets dropped.
+// Persist phone-only settings, then send ONLY display settings to the watch.
 Pebble.addEventListener('webviewclosed', function (e) {
   if (!e || !e.response) return;
-  // getSettings() persists to localStorage and returns the message keyed by number
-  var settings = clay.getSettings(e.response);
-  delete settings[messageKeys.IcsUrl];
-  delete settings[messageKeys.WeatherLocation];
-  delete settings[messageKeys.CalendarEnabled];
-  delete settings[messageKeys.TempUnit];
-  enqueueSend(settings, 'settings');
-  refreshAll();
+  try {
+    var raw = clay.getSettings(e.response, false);
+    var flags = raw.CalendarChoices && raw.CalendarChoices.value;
+    if (Array.isArray(flags) && flags.length === displayedCalendarNames.length &&
+        flags.every(function(v){return typeof v === 'boolean';})) {
+      var choices = getCalendarChoices().filter(function(c){
+        return displayedCalendarNames.indexOf(c.name) === -1;
+      });
+      displayedCalendarNames.forEach(function(name, i){
+        choices.push({name: name, enabled: flags[i]});
+      });
+      localStorage.setItem('calendar-choice-by-name', JSON.stringify(choices));
+    }
+    var watchSettings = {};
+    ['PrimaryColor','BackgroundColor','ForegroundColor','Language','TopLeft','SwapBlocks'].forEach(function(key){
+      if (Object.prototype.hasOwnProperty.call(raw,key)) watchSettings[key] = raw[key];
+    });
+    if (Object.keys(watchSettings).length) {
+      enqueueSend(Clay.prepareSettingsForAppMessage(watchSettings), 'settings');
+    }
+    refreshAll();
+  } catch (err) {
+    console.log('Unable to save watchface settings');
+  }
 });

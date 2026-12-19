@@ -6,13 +6,27 @@ function XHR() { requests.push(this); }
 XHR.prototype.open = function(method,url) { this.url = url; };
 XHR.prototype.send = function() {};
 XHR.prototype.reply = function(data) { this.status = 200; this.responseText = JSON.stringify(data); this.onload(); };
-function Clay() { this.getSettings = function() { return {}; }; }
+function Clay(config) {
+  this.config = JSON.parse(JSON.stringify(config));
+  this.setSettings = function(key,value){ settings[key]=value; };
+  this.generateUrl = function(){ return JSON.stringify(this.config); };
+  this.getSettings = function(response) {
+    var raw = JSON.parse(response);
+    Object.keys(raw).forEach(function(key){settings[key]=raw[key].value;});
+    return raw;
+  };
+}
+Clay.prepareSettingsForAppMessage = function(raw) {
+  var msg={}; Object.keys(raw).forEach(function(key){msg[key]=raw[key].value;}); return msg;
+};
+var openedConfig;
+
 var ctx = {
   console: {log:function(){}}, XMLHttpRequest:XHR,
   localStorage:{getItem:function(k){return k==='clay-settings'?JSON.stringify(settings):store[k];},setItem:function(k,v){store[k]=v;}},
   navigator:{geolocation:{getCurrentPosition:function(success){gps++;success({coords:{latitude:54,longitude:-2}});}}},
-  require:function(name){ if(name==='@rebble/clay')return Clay; if(name==='./native-calendar')return require('../src/pkjs/native-calendar');return {}; },
-  Pebble:{addEventListener:function(n,fn){callbacks[n]=fn;},sendAppMessage:function(msg,ack){messages.push(msg);ack();},
+  require:function(name){ if(name==='@rebble/clay')return Clay; if(name==='./native-calendar')return require('../src/pkjs/native-calendar');if(name==='./config')return require('../src/pkjs/config');return {}; },
+  Pebble:{openURL:function(url){openedConfig=JSON.parse(url);},addEventListener:function(n,fn){callbacks[n]=fn;},sendAppMessage:function(msg,ack){messages.push(msg);ack();},
     subscribeToSource:function(config){subscriptions.push(config);return {unsubscribe:function(){unsubscribed++;}};}}
 };
 vm.createContext(ctx);vm.runInContext(code,ctx);
@@ -49,3 +63,35 @@ var oldCount=messages.length;
 requests[5].reply({current:{temperature_2m:22,weather_code:0},daily:{temperature_2m_max:[25],temperature_2m_min:[12],sunrise:[1797667200],sunset:[1797696000]}});
 assert.equal(messages.length,oldCount);
 console.log('Phone calendar and weather integration tests passed');
+
+settings.CalendarEnabled=true;
+settings.WeatherLocation='';
+callbacks.appmessage();
+assert.equal(subscriptions.length,2);
+assert(subscriptions[1].properties.indexOf('calendar') !== -1);
+var now = Date.now(), start = Math.floor(now/1000)-60, end=start+3600;
+function evt(name,cal) {return {properties:{name:{longText:{text:name}},
+  calendar:{shortText:{text:cal}}, starts_at:{timestamp:{value:start}},
+  ends_at:{timestamp:{value:end}}, all_day:{boolean:{value:false}}}};}
+var data={instances:[evt('First','Personal'),evt('Second','Parish')]};
+subscriptions[1].onData(data);
+assert.equal(messages[messages.length-1].EVENT_TITLE,'First');
+callbacks.showConfiguration();
+var group=openedConfig[2].items.find(function(i){return i.messageKey==='CalendarChoices';});
+assert.deepEqual(group.options,['Parish','Personal']);
+assert.deepEqual(group.defaultValue,[true,true]);
+// Save selected parish calendar only and turn off automatically adding new calendars.
+callbacks.webviewclosed({response:JSON.stringify({CalendarChoices:{value:[true,false]},CalendarIncludeNew:{value:false},CalendarEnabled:{value:true},Language:{value:0}})});
+assert.equal(messages[messages.length-1].EVENT_TITLE,'Second');
+assert.deepEqual(JSON.parse(store['calendar-choice-by-name']),[{name:'Parish',enabled:true},{name:'Personal',enabled:false}]);
+assert(messages.some(function(msg){return msg.Language===0&&!('CalendarChoices' in msg);}));
+subscriptions[1].onData({instances:[evt('New','Deanery'),evt('First','Personal')]});
+assert.equal(messages[messages.length-1].EVENT_DAY,-1);
+callbacks.showConfiguration();
+group=openedConfig[2].items.find(function(i){return i.messageKey==='CalendarChoices';});
+assert.deepEqual(group.options,['Deanery','Parish','Personal']);
+assert.deepEqual(group.defaultValue,[false,true,false]);
+// The previously selected calendar remains selected even without a current event.
+callbacks.webviewclosed({response:JSON.stringify({CalendarChoices:{value:[true,true,false]},CalendarIncludeNew:{value:false}})});
+assert.equal(messages[messages.length-1].EVENT_TITLE,'New');
+console.log('Calendar settings, persistence and live filtering tests passed');

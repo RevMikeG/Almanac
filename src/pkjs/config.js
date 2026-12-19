@@ -126,6 +126,21 @@ module.exports = [
         "label": "Phone calendar",
         "defaultValue": true,
         "description": "Show events from enabled phone calendars. Requires calendar permission in Rockpool."
+      },
+      {
+        "type": "checkboxgroup",
+        "messageKey": "CalendarChoices",
+        "label": "Calendars to display",
+        "defaultValue": [],
+        "options": [],
+        "description": "Calendars are discovered from upcoming events. Uncheck any you do not want on the watchface."
+      },
+      {
+        "type": "toggle",
+        "messageKey": "CalendarIncludeNew",
+        "label": "Include newly discovered calendars",
+        "defaultValue": true,
+        "description": "If off, calendars discovered later will be excluded until you select them here."
       }
     ]
   },

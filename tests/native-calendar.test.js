@@ -22,3 +22,11 @@ assert.equal(next([],now),null);
 assert.equal(next([future],now).date,20261219);
 assert.equal(next([future],now).location,'Church');
 console.log('Native calendar selection tests passed');
+
+function named(ev, name) { ev.properties.calendar = {shortText:{text:name}}; return ev; }
+named(future,'Parish'); named(current,'Personal'); named(nextDay,'Deanery');
+assert.deepEqual(require('../src/pkjs/native-calendar').discoverNames([future,current,nextDay], ['Family']),['Deanery','Family','Parish','Personal']);
+assert.equal(next([future,current],now,[{name:'Personal',enabled:false}],true).title,'Future');
+assert.equal(next([future,current],now,[{name:'Parish',enabled:true}],false).title,'Future');
+assert.equal(next([future,current],now,[],false),null);
+console.log('Calendar filtering tests passed');
