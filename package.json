@@ -1,7 +1,7 @@
 {
   "name": "almanac",
   "author": "Christian Zeller",
-  "version": "1.5.1",
+  "version": "1.6.0",
   "license": "MIT",
   "keywords": [
     "pebble-app"
@@ -64,7 +64,8 @@
       "EVENT_END": 33,
       "CalendarChoices": 34,
       "CalendarIncludeNew": 35,
-      "ShowAllDay": 36
+      "ShowAllDay": 36,
+      "CalendarSource": 37
     },
     "resources": {
       "media": [

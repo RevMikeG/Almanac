@@ -4,10 +4,15 @@ var Clay = require('@rebble/clay');
 var clayConfig = require('./config');
 var clay = new Clay(clayConfig, null, { autoHandleEvents: false });
 var nativeCalendar = require('./native-calendar');
+var ics = require('./ics');
 var weatherGeneration = 0;
 var calendarSubscription = null;
 var calendarGeneration = 0;
 var calendarStarting = false;
+var activeCalendarSource = null;
+var activeFeedUrl = '';
+var lastFeedText = null;
+var feedInFlight = false;
 var latestCalendarInstances = null;
 var displayedCalendarNames = [];
 
@@ -242,17 +247,64 @@ function sendFilteredEvent() {
   }
 }
 
+function resetCalendarSource() {
+  ++calendarGeneration;
+  if (calendarSubscription) calendarSubscription.unsubscribe();
+  calendarSubscription = null;
+  calendarStarting = false;
+  latestCalendarInstances = null;
+  lastFeedText = null;
+  feedInFlight = false;
+}
+
+function getFeedUrl() {
+  var url = String(getClaySetting('IcsUrl') || '').trim().replace(/^webcal:\/\//i, 'https://');
+  // Subscription URLs frequently contain private tokens. Never send them over plain HTTP.
+  return /^https:\/\/[^/\s]+(?:\/|$)/i.test(url) && !/\s/.test(url) ? url : '';
+}
+
+function sendFeedEvent() {
+  if (lastFeedText !== null) {
+    try { sendEvent(ics.nextDisplayEvent(lastFeedText, new Date(), showAllDayEvents())); }
+    catch (e) { console.log('Unable to parse iCal feed'); sendEvent(null); }
+  }
+}
+
+function getFeedCalendar(url) {
+  if (!url) { sendEvent(null); return; }
+  sendFeedEvent();
+  if (feedInFlight) return;
+  feedInFlight = true;
+  var generation = calendarGeneration;
+  xhrRequest(url, 'GET', function(resp) {
+    if (generation !== calendarGeneration || activeCalendarSource !== 'ics' || activeFeedUrl !== url) return;
+    feedInFlight = false;
+    if (typeof resp !== 'string' || !/^\s*(?:\uFEFF)?BEGIN:VCALENDAR\s*$/m.test(resp)) {
+      console.log('iCal feed unavailable; check the URL and network permission');
+      lastFeedText = null;
+      sendEvent(null);
+      return;
+    }
+    lastFeedText = resp;
+    sendFeedEvent();
+  });
+}
+
 function getCalendar() {
   var enabled = getClaySetting('CalendarEnabled');
-  if (enabled === false || enabled === 0 || enabled === '0' || enabled === 'false') {
-    ++calendarGeneration;
-    if (calendarSubscription) calendarSubscription.unsubscribe();
-    calendarSubscription = null;
-    calendarStarting = false;
-    latestCalendarInstances = null;
-    sendEvent(null);
-    return;
+  var source = enabled === false || enabled === 0 || enabled === '0' || enabled === 'false'
+    ? 'off' : String(getClaySetting('CalendarSource')) === '1' ? 'ics' : 'native';
+  var url = source === 'ics' ? getFeedUrl() : '';
+  if (source !== activeCalendarSource || url !== activeFeedUrl) {
+    resetCalendarSource();
+    // Clear cached information when changing sources, including a different feed URL.
+    // On initial native launch, let the existing calendar cache show until the first update.
+    if (activeCalendarSource !== null || source !== 'native') sendEvent(null);
+    activeCalendarSource = source;
+    activeFeedUrl = url;
   }
+  if (source === 'off') { sendEvent(null); return; }
+  if (source === 'ics') { getFeedCalendar(url); return; }
   if (calendarSubscription) { sendFilteredEvent(); return; }
   if (calendarStarting) return;
   if (typeof Pebble.subscribeToSource !== 'function') {

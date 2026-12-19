@@ -25,7 +25,7 @@ var ctx = {
   console: {log:function(){}}, XMLHttpRequest:XHR,
   localStorage:{getItem:function(k){return k==='clay-settings'?JSON.stringify(settings):store[k];},setItem:function(k,v){store[k]=v;}},
   navigator:{geolocation:{getCurrentPosition:function(success){gps++;success({coords:{latitude:54,longitude:-2}});}}},
-  require:function(name){ if(name==='@rebble/clay')return Clay; if(name==='./native-calendar')return require('../src/pkjs/native-calendar');if(name==='./config')return require('../src/pkjs/config');return {}; },
+  require:function(name){ if(name==='@rebble/clay')return Clay; if(name==='./native-calendar')return require('../src/pkjs/native-calendar');if(name==='./ics')return require('../src/pkjs/ics');if(name==='./config')return require('../src/pkjs/config');return {}; },
   Pebble:{openURL:function(url){openedConfig=JSON.parse(url);},addEventListener:function(n,fn){callbacks[n]=fn;},sendAppMessage:function(msg,ack){messages.push(msg);ack();},
     subscribeToSource:function(config){subscriptions.push(config);return {unsubscribe:function(){unsubscribed++;}};}}
 };
@@ -108,3 +108,40 @@ assert.equal(messages[messages.length-1].EVENT_ALL_DAY,1);
 callbacks.webviewclosed({response:JSON.stringify({ShowAllDay:{value:false}})});
 assert.equal(messages[messages.length-1].EVENT_DAY,-1);
 console.log('All-day event switch tests passed');
+
+// Switch to a feed, verify source switch, URL privacy and late callback protection.
+var oldSubscription = subscriptions[1];
+settings.CalendarSource=1;
+settings.IcsUrl='webcal://calendar.example.test/private.ics';
+var requestCount=requests.length;
+callbacks.appmessage();
+assert.equal(unsubscribed,2);
+assert.equal(requests.length,requestCount+2); // GPS weather + feed
+var feedRequest=requests[requests.length-1];
+assert.equal(feedRequest.url,'https://calendar.example.test/private.ics');
+assert.equal(messages[messages.length-1].EVENT_DAY,-1);
+var oldMessages=messages.length;
+oldSubscription.onData({instances:[evt('Old phone event','Deanery')]});
+assert.equal(messages.length,oldMessages);
+function utcStamp(t) {return new Date(t*1000).toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z$/,'Z');}
+var ical=['BEGIN:VCALENDAR','VERSION:2.0','BEGIN:VEVENT','DTSTART:'+utcStamp(start),'DTEND:'+utcStamp(end),'SUMMARY:ICS test event','END:VEVENT','END:VCALENDAR'].join('\r\n');
+feedRequest.status=200; feedRequest.responseText=ical; feedRequest.onload();
+assert.equal(messages[messages.length-1].EVENT_TITLE,'ICS test event');
+assert.equal(messages[messages.length-1].EVENT_END,end);
+assert(!JSON.stringify(messages).includes('private.ics'));
+callbacks.appmessage();
+var staleFeed=requests[requests.length-1];
+settings.CalendarSource=0;
+callbacks.appmessage();
+assert.equal(subscriptions.length,3);
+subscriptions[2].onData({instances:[evt('New phone event','Deanery')]});
+assert.equal(messages[messages.length-1].EVENT_TITLE,'New phone event');
+oldMessages=messages.length;
+staleFeed.status=200; staleFeed.responseText=ical; staleFeed.onload();
+assert.equal(messages.length,oldMessages);
+settings.CalendarSource=1;settings.IcsUrl='http://calendar.example.test/private.ics';
+requestCount=requests.length;
+callbacks.appmessage();
+assert.equal(requests.length,requestCount+1); // invalid feed, weather only
+assert.equal(messages[messages.length-1].EVENT_DAY,-1);
+console.log('iCal source switching and privacy tests passed');

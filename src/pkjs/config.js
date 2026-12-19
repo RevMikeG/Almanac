@@ -123,9 +123,36 @@ module.exports = [
       {
         "type": "toggle",
         "messageKey": "CalendarEnabled",
-        "label": "Phone calendar",
+        "label": "Show calendar events",
         "defaultValue": true,
-        "description": "Show events from enabled phone calendars. Requires calendar permission in Rockpool."
+        "description": "Turn off to hide the calendar block."
+      },
+      {
+        "type": "select",
+        "messageKey": "CalendarSource",
+        "label": "Calendar source",
+        "defaultValue": 0,
+        "options": [
+          {
+            "label": "Phone calendars (Rockpool)",
+            "value": 0
+          },
+          {
+            "label": "iCal / ICS feed",
+            "value": 1
+          }
+        ]
+      },
+      {
+        "type": "input",
+        "messageKey": "IcsUrl",
+        "label": "iCal feed URL",
+        "defaultValue": "",
+        "description": "Used only in iCal feed mode. Paste your calendar subscription link (HTTPS or webcal). Keep private calendar URLs secret.",
+        "attributes": {
+          "placeholder": "https://…/calendar.ics",
+          "type": "text"
+        }
       },
       {
         "type": "toggle",
@@ -140,14 +167,14 @@ module.exports = [
         "label": "Calendars to display",
         "defaultValue": [],
         "options": [],
-        "description": "Calendars are discovered from upcoming events. Uncheck any you do not want on the watchface."
+        "description": "Phone calendar mode only. Calendars are discovered from upcoming events. Uncheck any you do not want on the watchface."
       },
       {
         "type": "toggle",
         "messageKey": "CalendarIncludeNew",
         "label": "Include newly discovered calendars",
         "defaultValue": true,
-        "description": "If off, calendars discovered later will be excluded until you select them here."
+        "description": "Phone calendar mode only. If off, newly discovered calendars are excluded until selected."
       }
     ]
   },
