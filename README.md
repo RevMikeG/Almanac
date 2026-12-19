@@ -1,4 +1,6 @@
-# Almanac
+# Almanac SF
+
+Sailfish OS / Rockpool test fork, with a separate watchface UUID. Original Almanac can remain installed.
 
 <p align="center">
   <!-- workday · accent: GColorBlue · time: 14:28 (868) · WED 12 · today 20260812 · clear 84° hi91 lo67 · sun 381–1234 · event today 900 "Design Review" @ "Office HQ, Room B2" · topleft: steps 4800 -->
@@ -38,12 +40,14 @@ Configure in the Pebble app settings:
   the next event moves to the bottom.
 - **Language** — English, German, French, Spanish, Italian, Portuguese, Dutch, or Hungarian.
   Sets the weekday abbreviation and the countdown wording.
-- **ICS feed URL** — paste your calendar's private ICS address to enable the event block
-  (Google Calendar: Settings → your calendar → *Secret address in iCal format*). Supports
-  daily and weekly recurring events. Leave empty to keep the center clear.
+- **Phone calendar** — enabled calendar accounts in Rockpool; grant Calendar permission when requested. No ICS URL is needed. Shows a timed event today or tomorrow, or an all-day event when there is no timed event on that day. Calendar data stays on the phone/watch.
+- **Fixed location** — leave empty for GPS or enter a town, full UK postcode, or latitude,longitude. Town name lookup selects the first result; a postcode or coordinates avoid ambiguity.
 
-Weather comes from [Open-Meteo](https://open-meteo.com/) using the phone's location and
-refreshes every 30 minutes.
+Weather uses Open-Meteo and refreshes every 30 minutes; UK postcode lookup uses postcodes.io. Failed weather requests retain the previous forecast.
+
+## Test build
+
+Use a current Pebble SDK supporting emery and permissions (manifest version 2). Run `npm ci`, then `pebble build`. Install the resulting PBW through Rockpool. Run `node tests/native-calendar.test.js` and `node tests/phone-integration.test.js` for calendar and weather checks. Native calendar source support depends on the installed Rockpool build. No watch firmware modification is needed.
 
 ## Credits
 

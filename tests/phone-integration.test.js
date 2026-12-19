@@ -1,0 +1,51 @@
+// Exercise the phone runtime with mocked PebbleKit, settings, and networking.
+var assert = require('assert'), fs = require('fs'), vm = require('vm');
+var code = fs.readFileSync(__dirname + '/../src/pkjs/index.js', 'utf8');
+var settings = {}, store = {}, requests = [], messages = [], callbacks = {}, subscriptions = [], gps = 0, unsubscribed = 0;
+function XHR() { requests.push(this); }
+XHR.prototype.open = function(method,url) { this.url = url; };
+XHR.prototype.send = function() {};
+XHR.prototype.reply = function(data) { this.status = 200; this.responseText = JSON.stringify(data); this.onload(); };
+function Clay() { this.getSettings = function() { return {}; }; }
+var ctx = {
+  console: {log:function(){}}, XMLHttpRequest:XHR,
+  localStorage:{getItem:function(k){return k==='clay-settings'?JSON.stringify(settings):store[k];},setItem:function(k,v){store[k]=v;}},
+  navigator:{geolocation:{getCurrentPosition:function(success){gps++;success({coords:{latitude:54,longitude:-2}});}}},
+  require:function(name){ if(name==='@rebble/clay')return Clay; if(name==='./native-calendar')return require('../src/pkjs/native-calendar');return {}; },
+  Pebble:{addEventListener:function(n,fn){callbacks[n]=fn;},sendAppMessage:function(msg,ack){messages.push(msg);ack();},
+    subscribeToSource:function(config){subscriptions.push(config);return {unsubscribe:function(){unsubscribed++;}};}}
+};
+vm.createContext(ctx);vm.runInContext(code,ctx);
+callbacks.ready();
+assert.equal(gps,1);
+assert(requests[0].url.includes('latitude=54'));
+assert.equal(subscriptions.length,1);
+assert.equal(subscriptions[0].category,'calendar');
+subscriptions[0].onData({instances:[]});
+assert.equal(messages[messages.length-1].EVENT_DAY,-1);
+settings.WeatherLocation='BD20 7AA';
+callbacks.appmessage();
+assert.equal(gps,1);
+assert(requests[1].url.includes('api.postcodes.io/postcodes/BD207AA'));
+requests[1].reply({result:{latitude:53.9,longitude:-1.9}});
+assert(requests[2].url.includes('latitude=53.9'));
+requests[2].reply({current:{temperature_2m:7,weather_code:3},daily:{temperature_2m_max:[9],temperature_2m_min:[2],sunrise:[1797667200],sunset:[1797696000]}});
+assert.equal(messages[messages.length-1].TEMPERATURE,7);
+callbacks.appmessage();
+assert(requests[3].url.includes('latitude=53.9'));
+settings.WeatherLocation='Skipton';
+settings.CalendarEnabled=false;
+callbacks.appmessage();
+assert(requests[4].url.includes('name=Skipton'));
+assert.equal(unsubscribed,1);
+assert.equal(messages[messages.length-1].EVENT_DAY,-1);
+requests[4].reply({results:[{latitude:53.96,longitude:-2.01}]});
+assert(requests[5].url.includes('latitude=53.96'));
+settings.WeatherLocation='54.1, -2.1';
+callbacks.appmessage();
+assert(requests[6].url.includes('latitude=54.1'));
+// A delayed response from a superseded location must not overwrite new data.
+var oldCount=messages.length;
+requests[5].reply({current:{temperature_2m:22,weather_code:0},daily:{temperature_2m_max:[25],temperature_2m_min:[12],sunrise:[1797667200],sunset:[1797696000]}});
+assert.equal(messages.length,oldCount);
+console.log('Phone calendar and weather integration tests passed');

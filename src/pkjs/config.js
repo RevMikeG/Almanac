@@ -1,7 +1,7 @@
 module.exports = [
   {
     "type": "heading",
-    "defaultValue": "Almanac Settings"
+    "defaultValue": "Almanac SF Settings"
   },
   {
     "type": "section",
@@ -30,8 +30,14 @@ module.exports = [
         "label": "Temperature Unit",
         "defaultValue": 0,
         "options": [
-          {"label": "Fahrenheit (°F)", "value": 0},
-          {"label": "Celsius (°C)", "value": 1}
+          {
+            "label": "Fahrenheit (°F)",
+            "value": 0
+          },
+          {
+            "label": "Celsius (°C)",
+            "value": 1
+          }
         ]
       },
       {
@@ -40,10 +46,22 @@ module.exports = [
         "label": "Top Left Display",
         "defaultValue": 0,
         "options": [
-          {"label": "None", "value": 0},
-          {"label": "Steps", "value": 1},
-          {"label": "Heart Rate", "value": 2},
-          {"label": "Battery", "value": 3}
+          {
+            "label": "None",
+            "value": 0
+          },
+          {
+            "label": "Steps",
+            "value": 1
+          },
+          {
+            "label": "Heart Rate",
+            "value": 2
+          },
+          {
+            "label": "Battery",
+            "value": 3
+          }
         ]
       },
       {
@@ -59,14 +77,38 @@ module.exports = [
         "label": "Language",
         "defaultValue": 0,
         "options": [
-          {"label": "English", "value": 0},
-          {"label": "Deutsch", "value": 1},
-          {"label": "Français", "value": 2},
-          {"label": "Español", "value": 3},
-          {"label": "Italiano", "value": 4},
-          {"label": "Português", "value": 5},
-          {"label": "Nederlands", "value": 6},
-          {"label": "Magyar", "value": 7}
+          {
+            "label": "English",
+            "value": 0
+          },
+          {
+            "label": "Deutsch",
+            "value": 1
+          },
+          {
+            "label": "Français",
+            "value": 2
+          },
+          {
+            "label": "Español",
+            "value": 3
+          },
+          {
+            "label": "Italiano",
+            "value": 4
+          },
+          {
+            "label": "Português",
+            "value": 5
+          },
+          {
+            "label": "Nederlands",
+            "value": 6
+          },
+          {
+            "label": "Magyar",
+            "value": 7
+          }
         ]
       }
     ]
@@ -79,14 +121,30 @@ module.exports = [
         "defaultValue": "Calendar"
       },
       {
+        "type": "toggle",
+        "messageKey": "CalendarEnabled",
+        "label": "Phone calendar",
+        "defaultValue": true,
+        "description": "Show events from enabled phone calendars. Requires calendar permission in Rockpool."
+      }
+    ]
+  },
+  {
+    "type": "section",
+    "items": [
+      {
+        "type": "heading",
+        "defaultValue": "Weather location"
+      },
+      {
         "type": "input",
-        "messageKey": "IcsUrl",
-        "label": "ICS Feed URL",
+        "messageKey": "WeatherLocation",
+        "label": "Fixed location",
         "defaultValue": "",
-        "description": "Paste your calendar's private ICS address (Google: Settings → your calendar → Secret address in iCal format). Leave empty to hide the event block.",
+        "description": "Leave blank for automatic GPS. Enter a town (e.g. Skipton) or full UK postcode. For ambiguous places use a postcode or latitude,longitude.",
         "attributes": {
-          "placeholder": "https://…/basic.ics",
-          "type": "url"
+          "placeholder": "Town, postcode or coordinates",
+          "type": "text"
         }
       }
     ]
